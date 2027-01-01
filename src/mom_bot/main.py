@@ -196,9 +196,10 @@ SiegeWebClient` instance registered via :func:`make_client`; stored so
         """
         # Start the /healthz HTTP server before gateway connect so the ACA
         # liveness probe can reach it as soon as the container is up.
-        runner, _site = await start_health_server()
+        health_host = os.environ.get("MOM_BOT_HEALTH_HOST", "0.0.0.0")
+        runner, _site = await start_health_server(host=health_host)
         self._health_runner = runner
-        _logger.info("Health server started on 0.0.0.0:8080")
+        _logger.info("Health server started on %s:8080", health_host)
 
         guild_id = int(load_secret("guild-id"))
         self.guild = discord.Object(id=guild_id)

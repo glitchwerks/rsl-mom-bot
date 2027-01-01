@@ -889,8 +889,18 @@ async def test_done_callback_logs_exception() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("configured_host", "expected_host"),
+    [
+        (None, "0.0.0.0"),
+        ("127.0.0.1", "127.0.0.1"),
+    ],
+)
 async def test_setup_hook_starts_health_server_and_stores_runner(
     mock_health_server: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+    configured_host: str | None,
+    expected_host: str,
 ) -> None:
     """setup_hook() must await start_health_server and store the runner on bot.
 
@@ -905,6 +915,11 @@ async def test_setup_hook_starts_health_server_and_stores_runner(
     reaches into the fixture value to assert the exact runner stored on the bot
     matches the mock's first return value.
     """
+    if configured_host is None:
+        monkeypatch.delenv("MOM_BOT_HEALTH_HOST", raising=False)
+    else:
+        monkeypatch.setenv("MOM_BOT_HEALTH_HOST", configured_host)
+
     from mom_bot.main import MomBot, build_intents
 
     load_secret_values = {
@@ -924,14 +939,14 @@ async def test_setup_hook_starts_health_server_and_stores_runner(
     ):
         await bot.setup_hook()
 
-    # start_health_server must have been awaited exactly once.
-    mock_health_server.assert_awaited_once()
+    # start_health_server must use the selected bind address.
+    mock_health_server.assert_awaited_once_with(host=expected_host)
 
     # The runner returned by the mock must be stored on the bot.
     expected_runner = mock_health_server.return_value[0]
-    assert bot._health_runner is expected_runner, (
-        "bot._health_runner must reference the runner returned by " "start_health_server"
-    )
+    assert (
+        bot._health_runner is expected_runner
+    ), "bot._health_runner must reference the runner returned by start_health_server"
 
     # Clean up: cancel the reminder background task.
     if bot._reminder_task is not None:
